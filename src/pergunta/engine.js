@@ -2,7 +2,7 @@
 const crypto = require("crypto");
 
 const GUESS_MS = 30000;
-const PICK_BEFORE = [1, 5, 10, 15]; // perguntas que começam com escolha de power up
+const PICK_BEFORE = [1, 5, 10]; // perguntas que começam com escolha de power up
 const POWERS = {
   letra: { icon: "🔤", name: "Primeira letra", desc: "Mostra só para você a primeira letra da resposta." },
   acabou: { icon: "🛑", name: "Acertei e acabou", desc: "Se o seu próximo chute estiver certo, quem enviar depois de você não pontua. Se errar, perdeu o power up." },

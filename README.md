@@ -51,7 +51,7 @@ O arquivo não vai para o GitHub, porque este repositório é público. Guarde u
 - A cada rodada, um jogador (em rodízio) abre uma palavra e todos têm 30 segundos para um chute.
 - O apresentador valida os chutes e revela. Se alguém acertou, a pergunta acaba.
 - Pontos por ordem de envio: 10, 9, 8… A última pergunta vale o dobro.
-- Antes das perguntas 1, 5, 10 e 15, cada um escolhe um power up que ainda não escolheu.
+- Antes das perguntas 1, 5 e 10, cada um escolhe um power up que ainda não escolheu.
 - Só um power up por pergunta: Primeira letra, Acertei e acabou, Palavra extra, Roubar, Dobro ou nada.
 - Caiu ou trocou de celular? Entre de novo com o mesmo nome.
 

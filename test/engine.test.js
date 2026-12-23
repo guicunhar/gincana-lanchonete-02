@@ -4,7 +4,7 @@ const { Game, PICK_BEFORE } = require("../src/pergunta/engine");
 const { parse } = require("../src/pergunta/questions");
 
 const Q = { words: ["Qual", "é", "a", "cor"], answers: ["Amarelo", "Amarela"] };
-function setup(n = 3, total = 20) {
+function setup(n = 3, total = 15) {
   const g = new Game(null, () => 0);
   const p = Array.from({ length: n }, (_, i) => g.join("P" + i));
   g.start(Array.from({ length: total }, () => Q));
@@ -45,7 +45,7 @@ test("sem acerto segue a rodada, rodízio anda, e acaba com tudo aberto", () => 
   assert.equal(g.s.picker, p[1].id);
 });
 
-test("power ups antes das perguntas 1, 5, 10 e 15, sem repetir", () => {
+test("power ups antes das perguntas 1, 5 e 10, sem repetir", () => {
   const { g, p } = setup(1);
   const all = ["letra", "acabou", "extra", "roubar", "dobro"];
   const seen = [];
@@ -59,7 +59,7 @@ test("power ups antes das perguntas 1, 5, 10 e 15, sem repetir", () => {
     g.next();
   }
   assert.deepEqual(seen, PICK_BEFORE);
-  assert.equal(p[0].inv.length, 4);
+  assert.equal(p[0].inv.length, 3);
 });
 
 test("acertei e acabou corta quem enviou depois", () => {
