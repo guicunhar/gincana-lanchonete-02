@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apresentador · Jogo da Pergunta</title>
+<link rel="stylesheet" href="/pergunta/base.css">
+<style>
+  main { max-width: 560px; margin: 0 auto; padding: 14px 14px 40px; }
+  #login { display: grid; gap: 14px; padding-top: 20vh; }
+  #login h1 { font-size: 44px; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; }
+  .top h1 { font-size: 28px; }
+  #timer { font-size: 34px; color: var(--ketchup); }
+  .secret { margin: 10px 0 16px; padding: 14px; border-radius: 14px; background: var(--ink); color: #fff; }
+  .secret b { display: block; font-size: 20px; color: var(--mustard); margin-top: 4px; }
+  #action { display: grid; gap: 10px; margin: 16px 0; }
+  #action .main { min-height: 60px; font-size: 19px; }
+  .row { display: flex; gap: 8px; }
+  .row > button { flex: 1; }
+  .g { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 2px dashed var(--line); }
+  .g > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .g > span b { display: block; font-size: 20px; }
+  .g button { min-width: 52px; padding: 8px; }
+  .g button[aria-pressed="false"] { opacity: .4; }
+  h2 { font-size: 24px; margin: 26px 0 8px; }
+  .dot { color: var(--lettuce); } .dot.off { color: var(--ketchup); }
+</style>
+</head>
+<body>
+<main>
+  <form id="login" hidden>
+    <h1>Apresentador</h1>
+    <label for="pin">PIN que aparece na janela do servidor</label>
+    <input id="pin" inputmode="numeric" autocomplete="off" required>
+    <button class="main">Entrar</button>
+  </form>
+  <div id="panel" hidden>
+    <div class="top"><h1 id="title"></h1><span id="timer" class="display"></span></div>
+    <div id="secret" class="secret"></div>
+    <div id="words" class="words"></div>
+    <div id="action"></div>
+    <div id="guesses"></div>
+    <h2>Jogadores</h2>
+    <div id="players"></div>
+    <button class="quiet" id="reset">Zerar e começar um novo jogo</button>
+  </div>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/pergunta/base.js"></script>
+<script>
+const KEY = "jogo_pergunta_pin";
+const fromUrl = new URLSearchParams(location.search).get("pin");
+if (fromUrl) {
+  localStorage.setItem(KEY, fromUrl);
+  history.replaceState(null, "", "/adm");
+}
+let socket;
+let state;
+function login(pin) {
+  socket?.disconnect();
+  socket = connect({ role: "adm", pin }, render);
+  socket.on("denied", () => {
+    localStorage.removeItem(KEY);
+    socket.disconnect();
+    $("#offline").hidden = true;
+    $("#panel").hidden = true;
+    $("#login").hidden = false;
+    toast("PIN incorreto.");
+  });
+}
+$("#login").onsubmit = (e) => {
+  e.preventDefault();
+  localStorage.setItem(KEY, $("#pin").value.trim());
+  login($("#pin").value.trim());
+};
+if (localStorage.getItem(KEY)) login(localStorage.getItem(KEY));
+else $("#login").hidden = false;
+
+const btn = (type, label, cls = "") => `<button class="${cls}" data-act="${type}">${label}</button>`;
+const skip = btn("skip", "Pular esta pergunta", "quiet");
+function action(s) {
+  switch (s.phase) {
+    case "lobby": {
+      const errors = s.file.errors.map((e) => `<p><b>⚠️ ${esc(e)}</b></p>`).join("");
+      return `<p>${plural(s.players.length, "jogador", "jogadores")} · ${plural(s.file.count, "pergunta", "perguntas")} no arquivo</p>${errors}` +
+        btn("start", "Começar o jogo", "main") + btn("refresh", "Reler perguntas.txt", "quiet");
+    }
+    case "powerup": return `<p>Falta escolher: <b>${esc(s.players.filter((p) => p.mustPick).map((p) => p.name).join(", "))}</b></p>` + btn("next", "Seguir sem esperar");
+    case "pick": return `<p>Vez de <b>${esc(nameOf(s, s.picker))}</b>. Se precisar, toque no número por essa pessoa.</p>` + skip;
+    case "guess": return `<p>${s.guesses.length} de ${s.players.filter((p) => !p.out).length} enviaram</p><div class="row">${btn("addTime", "+15 segundos")}${btn("closeGuesses", "Encerrar chutes")}</div>` + skip;
+    case "review": {
+      const n = s.guesses.filter((g) => g.ok).length;
+      return "<p>Marque ✅ nos certos. O que ficar sem marca conta como errado.</p>" + btn("reveal", `Revelar: ${n ? plural(n, "acerto", "acertos") : "ninguém acertou"}`, "main") + skip;
+    }
+    case "roundEnd": return btn("next", "Próxima rodada", "main") + skip;
+    case "questionEnd": return btn("next", s.last ? "Mostrar resultado final" : "Próxima pergunta", "main");
+    default: return "<p>Fim de jogo!</p>";
+  }
+}
+
+function render(s) {
+  state = s;
+  $("#login").hidden = true;
+  $("#panel").hidden = false;
+  $("#title").textContent = s.phase === "lobby" ? "Sala de espera" : s.phase === "finished" ? "Fim de jogo" : `Pergunta ${s.number} de ${s.total}${s.last ? " (dobro)" : ""}`;
+  $("#secret").hidden = !s.secret;
+  if (s.secret) $("#secret").innerHTML = `${esc(s.secret.question)}<b>${esc(s.secret.answers.join(" / "))}</b>`;
+  $("#words").hidden = s.phase !== "pick";
+  $("#words").innerHTML = wordsHtml(s, true);
+  $("#action").innerHTML = action(s);
+  const judging = ["guess", "review"].includes(s.phase);
+  $("#guesses").innerHTML = judging ? s.guesses.map((g) => `
+    <div class="g"><span>${esc(g.name)}${g.auto ? " · igual à resposta" : ""}<b>${esc(g.text)}</b></span>
+      <button class="yes" data-ok="1" data-id="${g.id}" aria-pressed="${g.ok === true}" aria-label="Certo: ${esc(g.name)}">✅</button>
+      <button data-ok="" data-id="${g.id}" aria-pressed="${g.ok === false}" aria-label="Errado: ${esc(g.name)}">❌</button></div>`).join("") : "";
+  $("#players").innerHTML = s.players.map((p) => `
+    <div class="g"><span><i class="dot ${p.online ? "" : "off"}">●</i> ${esc(p.name)}${p.online ? "" : " (sem conexão)"}<b>${plural(p.score, "ponto", "pontos")}</b></span>
+      <button data-adjust="${p.id}">Corrigir</button><button data-remove="${p.id}" aria-label="Remover ${esc(p.name)}">🗑️</button></div>`).join("")
+    || '<p class="muted">Ninguém entrou ainda.</p>';
+  clock.set(s.remaining);
+  tick();
+}
+
+$("#panel").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.act === "skip") {
+    if (confirm("Pular esta pergunta? Ninguém pontua.")) act(socket, "skip");
+  } else if (d.act) act(socket, d.act);
+  else if (d.word) act(socket, "openWord", { index: Number(d.word) });
+  else if ("ok" in d) act(socket, "verdict", { id: d.id, ok: !!d.ok });
+  else if (d.adjust) {
+    const v = prompt(`Somar ou tirar pontos de ${nameOf(state, d.adjust)} (ex: 5 ou -3)`);
+    if (v) act(socket, "adjust", { id: d.adjust, delta: Number(v.replace("−", "-")) });
+  } else if (d.remove) {
+    if (confirm(`Remover ${nameOf(state, d.remove)} do jogo? Os pontos serão perdidos.`)) act(socket, "remove", { id: d.remove });
+  } else if (b.id === "reset" && confirm("Zerar pontos e voltar à sala de espera?")) act(socket, "reset");
+};
+function tick() {
+  $("#timer").textContent = clock.seconds === null ? "" : `${clock.seconds}s`;
+}
+setInterval(tick, 200);
+</script>
+</body>
+</html>

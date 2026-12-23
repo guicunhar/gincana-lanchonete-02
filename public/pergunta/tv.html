@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV · Jogo da Pergunta</title>
+<link rel="stylesheet" href="/pergunta/base.css">
+<style>
+  html { font-size: clamp(10px, min(1vw, 1.78vh), 40px); }
+  body { height: 100vh; display: grid; grid-template-rows: auto 1fr auto; font-size: 1.8rem; overflow: hidden; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 1.4rem 3rem; background: var(--ketchup); color: #fff; min-height: 8rem; }
+  header h1 { font-size: 4rem; }
+  #timer { font-size: 6.5rem; }
+  #timer.low { color: var(--mustard); }
+  #stage { padding: 2rem 4rem; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 1.3em; overflow: hidden; text-align: center; min-height: 0; }
+  #stage h2 { font-size: 2.78em; }
+  #stage p { font-size: 1.44em; }
+  .words { font-size: 3.56em; }
+  .words.long { font-size: 2.44em; }
+  .word { border-width: .3rem; }
+  .lobby { display: flex; gap: 6rem; align-items: center; text-align: left; }
+  .lobby img { width: 18.9em; border: .4rem solid var(--ink); border-radius: 2rem; background: #fff; }
+  .lobby h2 { font-size: 3.89em !important; margin-bottom: 1rem; }
+  .lobby b { font-size: 1.89em; }
+  .answer { background: var(--lettuce); color: #fff; padding: .25em .6em .15em; border-radius: .3em; font-size: 3.33em; }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem 1.4rem; font-size: 1.44em; }
+  .chips span { padding: .2em .6em; border: .2rem solid var(--ink); border-radius: .4em; background: var(--paper); }
+  .chips .win { background: var(--mustard); font-weight: 700; }
+  .chips .bad { border-color: var(--line); }
+  footer { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--ink); color: #fff; min-height: 9rem; }
+  .p { padding: 1.2rem .8rem; text-align: center; border-left: .1rem solid #5b3f36; min-width: 0; }
+  .p div:first-child { font-weight: 700; font-size: 1.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p .display { font-size: 3.6rem; }
+  .p small { font-size: 1.5rem; color: #e9d5b0; }
+  .p.sent { background: var(--lettuce); }
+  .p.sent small { color: #fff; }
+  .p.turn { background: var(--mustard); color: var(--ink); }
+  .p.turn small { color: var(--ink); }
+  .p.off { opacity: .5; }
+  ol { list-style: none; padding: 0; width: 70rem; font-size: 1.6em; }
+  ol li { display: flex; justify-content: space-between; padding: .2em .6em; border-bottom: .2rem dashed var(--line); }
+  ol li.first { background: var(--mustard); border: .3rem solid var(--ink); border-radius: .4em; font-size: 1.4em; font-weight: 700; }
+  #toast { font-size: 3rem; top: auto; bottom: 10rem; width: max-content; padding: 1.4rem 2.6rem; }
+</style>
+</head>
+<body>
+<header><h1 id="title">Jogo da Pergunta</h1><span id="timer" class="display"></span></header>
+<main id="stage"></main>
+<footer id="players"></footer>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/pergunta/base.js"></script>
+<script>
+let lastEvent = null;
+connect({ role: "tv" }, render);
+
+const chips = (rows, cls, text) => rows.length ? `<div class="chips">${rows.map((r) => `<span class="${cls}">${text(r)}</span>`).join("")}</div>` : "";
+const wrongChips = (r) => chips(r.wrong, "bad", (w) => `${esc(w.name)}: ${esc(w.text)}`);
+
+function stage(s) {
+  if (s.phase === "lobby") return `<div class="lobby"><img src="/qr.svg" alt="QR code para entrar"><div>
+    <h2>Aponte a câmera<br>e entre no jogo</h2><p>Use o mesmo Wi-Fi desta TV e abra:</p><b>${esc(s.url)}</b></div></div>`;
+  if (s.phase === "powerup") {
+    const n = s.players.filter((p) => p.mustPick).length;
+    return `<h2>Escolha seu power up no celular</h2><p>${n === 1 ? "Falta 1 jogador" : `Faltam ${n} jogadores`}</p>`;
+  }
+  if (s.phase === "finished") return `<h2>Resultado final</h2><ol>${ranking(s.players).map((p, i, all) => {
+    const place = all.findIndex((x) => x.score === p.score) + 1;
+    return `<li class="${place === 1 ? "first" : ""}"><span>${place}º ${esc(p.name)}</span><span>${p.score}</span></li>`;
+  }).join("")}</ol>`;
+
+  const words = `<div class="words ${s.words.length > 9 ? "long" : ""}">${wordsHtml(s)}</div>`;
+  const r = s.result;
+  if (s.phase === "questionEnd") return `${words}<div class="answer display">${esc(s.answer)}</div>` +
+    (r.winners.length ? chips(r.winners, "win", (w) => `${esc(w.name)} +${w.points}${w.double ? " ✌️" : ""}`) : r.skipped ? "" : "<p>Ninguém acertou!</p>") +
+    (r.endedBy ? `<p>🛑 ${esc(r.endedBy)} usou Acertei e acabou!</p>` : "") +
+    chips(r.late, "bad", (w) => `${esc(w.name)}: acertou tarde demais`) + wrongChips(r);
+  if (s.phase === "roundEnd") return `${words}<h2>Ninguém acertou</h2>${wrongChips(r)}`;
+  if (s.phase === "pick") return `${words}<p><b>${esc(nameOf(s, s.picker))}</b>, escolha um número!</p>`;
+  if (s.phase === "guess") return `${words}<p>Qual é a <b>resposta</b> desta pergunta? Chute no celular!</p>`;
+  return `${words}<h2>Será que alguém acertou?</h2>`;
+}
+
+function render(s) {
+  $("#title").textContent = s.number && s.phase !== "finished"
+    ? `Pergunta ${s.number} de ${s.total}${s.last ? " · vale o dobro!" : ""}${s.round ? ` · Rodada ${s.round}` : ""}` : "Jogo da Pergunta";
+  $("#stage").innerHTML = stage(s);
+  $("#players").hidden = s.phase === "finished";
+  $("#players").innerHTML = s.players.map((p) => {
+    const label = !p.online ? "sem conexão" : p.out ? "fora desta" : p.sent && s.phase === "guess" ? "enviou" : p.powers ? `⚡ ${p.powers}` : "&nbsp;";
+    const cls = [p.id === s.picker && "turn", p.sent && s.phase === "guess" && "sent", !p.online && "off"].filter(Boolean).join(" ");
+    return `<div class="p ${cls}"><div>${esc(p.name)}</div><div class="display">${p.score}</div><small>${label}</small></div>`;
+  }).join("");
+  fit();
+  const ev = s.events.at(-1);
+  if (ev && lastEvent !== null && ev.id > lastEvent) toast(ev.text, 4500);
+  lastEvent = ev?.id ?? 0;
+  clock.set(s.remaining);
+  tick();
+}
+// Encolhe o conteúdo até caber na TV (perguntas longas, muitos chutes).
+function fit() {
+  const el = $("#stage");
+  for (let size = 1.8; size > 0.5; size -= 0.1) {
+    el.style.fontSize = `${size}rem`;
+    if (el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth) break;
+  }
+}
+addEventListener("resize", fit);
+document.fonts.ready.then(fit);
+function tick() {
+  const left = clock.seconds;
+  $("#timer").textContent = left ?? "";
+  $("#timer").classList.toggle("low", left !== null && left <= 10);
+}
+setInterval(tick, 200);
+</script>
+</body>
+</html>

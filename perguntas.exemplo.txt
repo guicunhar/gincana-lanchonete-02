@@ -1,0 +1,9 @@
+# UMA PERGUNTA POR LINHA:  pergunta | resposta ; outra resposta aceita ; outra
+# Linhas que começam com # são ignoradas.
+# Este é só o exemplo. As SUAS perguntas ficam em perguntas.txt (não vai pro GitHub).
+
+Qual é a cor do sol? | Amarelo ; Amarela
+Quem descobriu o Brasil? | Pedro Álvares Cabral ; Cabral
+Quantas patas tem uma aranha? | 8 ; Oito
+Qual é a capital da Austrália? | Camberra ; Canberra
+Qual fruta tem as sementes do lado de fora? | Morango

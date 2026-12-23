@@ -1,0 +1,21 @@
+{
+  "name": "gincana-lanchonete-02",
+  "version": "1.0.0",
+  "description": "Jogo da Pergunta: gincana multiplayer no Wi-Fi, com TV e celulares",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "npx nodemon --ignore data/ src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource/bebas-neue": "^5.3.1",
+    "@fontsource/dm-sans": "^5.3.1",
+    "express": "^4.18.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.6.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  }
+}

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jogo da Pergunta</title>
+<link rel="stylesheet" href="/pergunta/base.css">
+<style>
+  main { max-width: 520px; margin: 0 auto; padding: 14px 14px 28px; }
+  #join { min-height: 90vh; display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+  #join h1 { font-size: 64px; color: var(--ketchup); }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  header b { overflow-wrap: anywhere; }
+  header .display { font-size: 26px; white-space: nowrap; }
+  section { padding: 16px 0; border-top: 2px dashed var(--line); }
+  section h2 { font-size: 20px; color: var(--soft); margin-bottom: 10px; }
+  #status { font-weight: 700; margin-top: 14px; text-align: center; }
+  #form { display: flex; gap: 8px; }
+  #form button { flex: none; }
+  #timer { font-size: 30px; float: right; }
+  #timer.low { color: var(--ketchup); }
+  #letter { margin-top: 10px; font-weight: 700; }
+  .power { display: flex; width: 100%; gap: 12px; align-items: center; text-align: left; margin-top: 8px; }
+  .power i { font-style: normal; font-size: 26px; }
+  .power small { display: block; font-weight: 400; color: var(--soft); line-height: 1.3; }
+  .big { text-align: center; padding: 30px 0; }
+  .big h1 { font-size: 46px; margin-bottom: 8px; }
+  dialog { width: min(92vw, 420px); margin: auto; padding: 20px; border: 2px solid var(--ink); border-radius: 16px; background: var(--paper); color: inherit; }
+  dialog::backdrop { background: rgb(43 21 16 / .6); }
+  dialog h2 { font-size: 30px; margin-bottom: 8px; }
+  dialog button { width: 100%; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <form id="join" hidden>
+    <h1>Jogo da Pergunta</h1>
+    <label for="name">Como você quer aparecer na TV?</label>
+    <input id="name" maxlength="16" autocomplete="off" placeholder="Seu nome" required>
+    <button class="main">Entrar no jogo</button>
+    <p class="muted">Já estava jogando? Entre com o mesmo nome para voltar com seus pontos.</p>
+  </form>
+
+  <div id="game" hidden>
+    <header><b id="me"></b><span class="display" id="score"></span></header>
+    <div id="notice" class="big"></div>
+    <section id="sec-question">
+      <h2 id="qtitle"></h2>
+      <div id="words" class="words"></div>
+      <p id="status" role="status"></p>
+    </section>
+    <section id="sec-guess">
+      <span id="timer" class="display"></span>
+      <h2>Seu chute</h2>
+      <form id="form">
+        <input id="guess" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Sua resposta" placeholder="Digite a resposta">
+        <button class="main">Enviar</button>
+      </form>
+      <p id="sent"></p>
+      <p id="letter"></p>
+    </section>
+    <section id="sec-powers">
+      <h2 id="ptitle">Power ups</h2>
+      <div id="powers"></div>
+    </section>
+  </div>
+</main>
+<dialog id="sheet"></dialog>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/pergunta/base.js"></script>
+<script>
+const KEY = "jogo_pergunta_token";
+const auth = { role: "player", token: localStorage.getItem(KEY) };
+let state = null;
+let peeking = false; // escolhendo a palavra do power up "extra"
+let lastRound = "";
+let autoSent = "";
+const socket = connect(auth, render);
+
+$("#join").onsubmit = (e) => {
+  e.preventDefault();
+  socket.timeout(5000).emit("join", { name: $("#name").value }, (err, res) => {
+    if (err || res.error) return toast(err ? "O servidor não respondeu. Tente de novo." : res.error);
+    auth.token = res.token;
+    localStorage.setItem(KEY, res.token);
+  });
+};
+
+function status() {
+  const { me, phase } = state;
+  if (peeking) return "Toque no número que só você vai ver.";
+  if (phase === "pick") return state.picker === me.id ? "Sua vez! Toque num número para abrir." : `${nameOf(state, state.picker)} está escolhendo um número…`;
+  if (phase === "review") return "Tempo encerrado. O apresentador está conferindo…";
+  if (phase === "roundEnd") return "Ninguém acertou. Vem mais uma palavra!";
+  return "";
+}
+
+function notice() {
+  const { me, phase, result } = state;
+  if (phase === "lobby") return "<h1>Você entrou!</h1><p>Aguarde o apresentador começar.</p>";
+  if (phase === "powerup") return me.mustPick ? "" : "<h1>Power up escolhido</h1><p>Esperando os outros jogadores…</p>";
+  if (phase === "finished") {
+    const place = ranking(state.players).findIndex((p) => p.score === me.score) + 1;
+    return `<h1>${place}º lugar</h1><p>Você fez ${plural(me.score, "ponto", "pontos")}.</p>`;
+  }
+  if (phase === "questionEnd") {
+    const won = result.winners.find((w) => w.id === me.id);
+    const late = result.late.some((w) => w.id === me.id);
+    const title = won ? `+${won.points} ${won.points === 1 ? "ponto" : "pontos"}!` : late ? "Tarde demais!" : "Não foi dessa vez";
+    return `<h1>${title}</h1>${late ? `<p>Você acertou, mas ${esc(result.endedBy)} usou Acertei e acabou.</p>` : ""}<p>Resposta: <b>${esc(state.answer)}</b></p>`;
+  }
+  return "";
+}
+
+function render(s) {
+  state = s;
+  $("#join").hidden = !!s;
+  $("#game").hidden = !s;
+  if (!s) return;
+  const { me, phase } = s;
+  const playing = ["pick", "guess", "review", "roundEnd"].includes(phase);
+  if (!["pick", "guess"].includes(phase) || me.used) peeking = false;
+
+  const round = `${s.number}-${s.round}`;
+  if (round !== lastRound) {
+    lastRound = round;
+    $("#guess").value = "";
+  }
+
+  $("#me").textContent = me.name;
+  $("#score").textContent = plural(me.score, "ponto", "pontos");
+  $("#notice").innerHTML = notice();
+  $("#notice").hidden = !$("#notice").innerHTML;
+
+  $("#sec-question").hidden = !s.words.length;
+  $("#qtitle").textContent = `Pergunta ${s.number} de ${s.total}${s.last ? " · vale o dobro" : ""}`;
+  $("#words").innerHTML = wordsHtml(s, peeking || (phase === "pick" && s.picker === me.id));
+  $("#status").textContent = status();
+
+  $("#sec-guess").hidden = !playing;
+  const canGuess = phase === "guess" && !me.guess && !me.out;
+  $("#form").hidden = !canGuess;
+  $("#sent").innerHTML = me.out ? "Você usou Dobro ou nada e errou. Volta na próxima pergunta."
+    : me.guess ? `Enviado: <b>${esc(me.guess)}</b>` : canGuess ? "" : phase === "pick" ? "Abre assim que a palavra for escolhida." : "Você não chutou nesta rodada.";
+  $("#letter").textContent = me.letter ? `🔤 A resposta começa com ${me.letter}` : "";
+  clock.set(s.remaining);
+  tick();
+  renderPowers(playing);
+}
+
+function renderPowers(playing) {
+  const { me, powers, phase } = state;
+  const picking = phase === "powerup" && me.mustPick;
+  const list = picking ? Object.keys(powers).filter((k) => !me.chosen.includes(k)) : me.inv;
+  $("#sec-powers").hidden = !picking && !playing;
+  $("#ptitle").textContent = picking ? "Escolha um power up" : "Power ups";
+  const usable = ["pick", "guess"].includes(phase) && !me.used && !me.out;
+  const note = me.used
+    ? `<p><b>${powers[me.used].icon} ${powers[me.used].name}</b> usado nesta pergunta.</p>`
+    : !list.length ? '<p class="muted">Você não tem power ups agora.</p>' : "";
+  $("#powers").innerHTML = note + list.map((k) => `
+    <button class="power" data-power="${k}" ${picking || usable ? "" : "disabled"}>
+      <i>${powers[k].icon}</i><span>${powers[k].name}<small>${powers[k].desc}</small></span>
+    </button>`).join("");
+}
+
+$("#words").onclick = async (e) => {
+  const btn = e.target.closest("[data-word]");
+  if (!btn) return;
+  const index = Number(btn.dataset.word);
+  if (peeking) {
+    peeking = false;
+    const res = await act(socket, "usePower", { power: "extra", arg: index });
+    if (res.error) render(state);
+  } else act(socket, "openWord", { index });
+};
+
+$("#powers").onclick = (e) => {
+  const btn = e.target.closest("[data-power]");
+  if (!btn) return;
+  const power = btn.dataset.power;
+  const info = state.powers[power];
+  const choosing = state.phase === "powerup";
+  const targets = state.players.filter((p) => p.id !== state.me.id && p.powers);
+  let buttons = `<button class="main" data-ok>${choosing ? "Quero este" : "Usar agora"}</button>`;
+  if (!choosing && power === "extra") buttons = '<button class="main" data-ok>Escolher o número</button>';
+  if (!choosing && power === "roubar") {
+    buttons = targets.map((p) => `<button data-target="${p.id}">${esc(p.name)} (${p.powers})</button>`).join("")
+      || "<p><b>Ninguém tem power up para roubar agora.</b></p>";
+  }
+  $("#sheet").innerHTML = `<h2>${info.icon} ${info.name}</h2><p>${info.desc}</p>${buttons}<button class="quiet" data-close>Voltar</button>`;
+  $("#sheet").onclick = (ev) => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    $("#sheet").close();
+    if ("close" in b.dataset) return;
+    if (choosing) act(socket, "choosePower", { power });
+    else if (power === "extra") {
+      peeking = true;
+      render({ ...state, remaining: clock.end === null ? null : Math.max(0, clock.end - performance.now()) });
+      $("#sec-question").scrollIntoView({ behavior: "smooth" });
+    } else act(socket, "usePower", { power, arg: b.dataset.target });
+  };
+  $("#sheet").showModal();
+};
+
+$("#form").onsubmit = (e) => {
+  e.preventDefault();
+  $("#guess").blur();
+  act(socket, "guess", { text: $("#guess").value });
+};
+
+function tick() {
+  const left = clock.seconds;
+  $("#timer").textContent = left === null ? "" : `${left}s`;
+  $("#timer").classList.toggle("low", left !== null && left <= 10);
+  // Acabou o tempo com algo digitado: envia sozinho (menos no Dobro, que só tem uma chance).
+  const text = $("#guess").value.trim();
+  if (left === 0 && text && autoSent !== lastRound && !$("#form").hidden && !state.me.double) {
+    autoSent = lastRound;
+    act(socket, "guess", { text });
+  }
+}
+setInterval(tick, 200);
+</script>
+</body>
+</html>
