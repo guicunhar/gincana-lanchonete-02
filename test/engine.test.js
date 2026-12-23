@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const { Game, PICK_BEFORE } = require("../src/pergunta/engine");
 const { parse } = require("../src/pergunta/questions");
 
-const Q = { words: ["Qual", "é", "a", "cor"], answers: ["Amarelo", "Amarela"] };
+const Q = { words: ["Cite", "bela", "linda", "cor"], answers: ["Amarelo", "Amarela"] };
 function setup(n = 3, total = 15) {
   const g = new Game(null, () => 0);
   const p = Array.from({ length: n }, (_, i) => g.join("P" + i));
@@ -140,6 +140,26 @@ test("remover quem está na vez passa a vez", () => {
   g.next();
   g.remove(p[0].id);
   assert.equal(g.s.picker, p[1].id);
+});
+
+test("artigos e preposições já começam abertos e não ganham número", () => {
+  const g = new Game();
+  g.join("Ana");
+  g.start([{ words: ["Qual", "é", "a", "cor", "do", "sol,"], answers: ["Amarelo"] }]);
+  g.next();
+  let v = g.publicView(0);
+  assert.deepEqual(v.words, ["Qual", "é", "a", null, "do", null]);
+  assert.deepEqual(v.numbers, [null, null, null, 1, null, 2]);
+  assert.throws(() => g.openWord(null, 0, 0), /aberta/);
+  g.openWord(null, 3, 0);
+  g.closeGuesses();
+  g.reveal();
+  assert.equal(g.s.phase, "roundEnd");
+  g.next();
+  g.openWord(null, 5, 0);
+  g.closeGuesses();
+  g.reveal();
+  assert.equal(g.s.phase, "questionEnd");
 });
 
 test("arquivo de perguntas", () => {

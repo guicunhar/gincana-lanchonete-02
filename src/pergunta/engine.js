@@ -24,6 +24,19 @@ function normalize(text) {
     .trim();
 }
 
+// Palavras que já começam abertas (sem acento). "Quem", "quantos", "onde" e "quando"
+// ficam de fora de propósito: entregam o tipo da resposta.
+const STOPWORDS = new Set(
+  `a o as os um uma uns umas
+   de do da dos das em no na nos nas num numa por pelo pela pelos pelas para pra pro com sem ao aos
+   e ou mas que qual quais se como
+   foi era sao ser seu sua seus suas esse essa esses essas este esta nesse nessa neste nesta desse dessa deste desta`.split(/\s+/)
+);
+function openFromStart(words) {
+  const open = words.map((_, i) => i).filter((i) => STOPWORDS.has(normalize(words[i])));
+  return open.length < words.length ? open : [];
+}
+
 const newId = (bytes) => crypto.randomBytes(bytes).toString("hex");
 const freshQ = () => ({ power: null, double: false, endArmed: false, out: false, guessed: false, letter: null, peeks: [] });
 
@@ -132,7 +145,7 @@ class Game {
     }
     s.qi++;
     s.round = 0;
-    s.revealed = [];
+    s.revealed = openFromStart(this.question.words);
     s.players.forEach((p) => (p.q = freshQ()));
     if (PICK_BEFORE.includes(s.qi + 1)) {
       s.phase = "powerup";
@@ -308,6 +321,9 @@ class Game {
     const s = this.s;
     const q = s.phase === "lobby" || s.phase === "finished" ? null : this.question;
     const over = s.phase === "questionEnd";
+    // Numera só as palavras que começaram fechadas; o número não muda durante a pergunta.
+    const free = q ? new Set(openFromStart(q.words)) : null;
+    let n = 0;
     return {
       phase: s.phase,
       number: s.qi + 1,
@@ -315,6 +331,7 @@ class Game {
       round: s.round,
       last: this.isLast,
       words: q && s.phase !== "powerup" ? q.words.map((w, i) => (over || s.revealed.includes(i) ? w : null)) : [],
+      numbers: q ? q.words.map((_, i) => (free.has(i) ? null : ++n)) : [],
       answer: over ? q.answers[0] : null,
       picker: s.phase === "pick" ? s.picker : null,
       remaining: s.phase === "guess" ? Math.max(0, s.deadline - now) : null,

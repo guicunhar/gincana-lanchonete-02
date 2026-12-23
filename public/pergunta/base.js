@@ -54,10 +54,10 @@ function wordsHtml(state, pickable) {
   const peeks = state.peeks || {};
   const items = state.words.map((w, i) => {
     if (w !== null) return `<span class="word open">${esc(w)}</span>`;
-    const label = i in peeks ? esc(peeks[i]) : i + 1;
+    const label = i in peeks ? esc(peeks[i]) : state.numbers[i];
     const cls = i in peeks ? "peek" : "";
     return pickable
-      ? `<button class="word pickable ${cls}" data-word="${i}" aria-label="Abrir palavra ${i + 1}">${label}</button>`
+      ? `<button class="word pickable ${cls}" data-word="${i}" aria-label="Abrir palavra ${state.numbers[i]}">${label}</button>`
       : `<span class="word ${cls}">${label}</span>`;
   });
   const last = items.pop() ?? "";

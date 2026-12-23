@@ -48,6 +48,7 @@ O arquivo não vai para o GitHub, porque este repositório é público. Guarde u
 
 ## Regras
 
+- Artigos, preposições e palavras como "qual" e "que" já começam abertos. As outras viram números.
 - A cada rodada, um jogador (em rodízio) abre uma palavra e todos têm 30 segundos para um chute.
 - O apresentador valida os chutes e revela. Se alguém acertou, a pergunta acaba.
 - Pontos por ordem de envio: 10, 9, 8… A última pergunta vale o dobro.
